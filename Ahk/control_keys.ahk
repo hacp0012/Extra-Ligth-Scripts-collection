@@ -161,15 +161,33 @@ global EdgeInputGui := 0
 global EdgeSwitchThreshold := 500
 global EdgeSwitchAccumulated := 0
 global EdgeSwitchDirection := 0
-global EdgeScreenLeft := 0
-global EdgeScreenRight := 0
+global EdgeMonitors := []
+global EdgeMonitorsLastRefresh := 0
+global SetThreadDpiAwarenessContextProc := 0
 
 InitializeEdgeDesktopSwitch() {
-    global EdgeInputGui, EdgeScreenLeft, EdgeScreenRight
+    global EdgeInputGui, SetThreadDpiAwarenessContextProc
 
-    EdgeInputGui := Gui()
-    EdgeInputGui.Show("Hide")
+    hUser32 := DllCall("GetModuleHandleW", "WStr", "user32.dll", "Ptr")
+    if (hUser32) {
+        SetThreadDpiAwarenessContextProc := DllCall("GetProcAddress", "Ptr", hUser32,
+            "AStr", "SetThreadDpiAwarenessContext", "Ptr")
+    }
+
+    prevDpiCtx := SetThreadDpiAwarenessContextProc
+        ? DllCall(SetThreadDpiAwarenessContextProc, "Ptr", -4, "Ptr")
+        : 0
+    try {
+        EdgeInputGui := Gui()
+        EdgeInputGui.Show("Hide")
+    } finally {
+        if (prevDpiCtx)
+            DllCall(SetThreadDpiAwarenessContextProc, "Ptr", prevDpiCtx, "Ptr")
+    }
+
     OnMessage(0x00FF, HandleRawInput)
+    OnMessage(0x007E, HandleDisplayChange) ; WM_DISPLAYCHANGE
+    OnMessage(0x001A, HandleDisplayChange) ; WM_SETTINGCHANGE
 
     ; Usage page 1 / usage 2 = souris; RIDEV_INPUTSINK capte aussi en arriere-plan.
     rawDevice := Buffer(A_PtrSize = 8 ? 16 : 12, 0)
@@ -183,14 +201,76 @@ InitializeEdgeDesktopSwitch() {
         return
     }
 
-    EdgeScreenLeft := DllCall("GetSystemMetrics", "Int", 76, "Int")
-    screenWidth := DllCall("GetSystemMetrics", "Int", 78, "Int")
-    EdgeScreenRight := EdgeScreenLeft + screenWidth - 1
+    RefreshEdgeMonitors()
+}
+
+RefreshEdgeMonitors(*) {
+    global EdgeMonitors, EdgeMonitorsLastRefresh, SetThreadDpiAwarenessContextProc
+
+    prevDpiCtx := SetThreadDpiAwarenessContextProc
+        ? DllCall(SetThreadDpiAwarenessContextProc, "Ptr", -4, "Ptr")
+        : 0
+
+    monitors := []
+    try {
+        count := MonitorGetCount()
+        loop count {
+            MonitorGet(A_Index, &left, &top, &right, &bottom)
+            monitors.Push({
+                left: left,
+                top: top,
+                right: right,
+                bottom: bottom,
+                isOuterLeft: true,
+                isOuterRight: true
+            })
+        }
+    } finally {
+        if (prevDpiCtx)
+            DllCall(SetThreadDpiAwarenessContextProc, "Ptr", prevDpiCtx, "Ptr")
+    }
+
+    for i, mon in monitors {
+        for j, other in monitors {
+            if (i == j)
+                continue
+            ; Un bord n'est pas extérieur s'il existe un autre écran dans la même bande verticale de ce côté.
+            if (other.top < mon.bottom && other.bottom > mon.top) {
+                if (other.left < mon.left)
+                    mon.isOuterLeft := false
+                if (other.right > mon.right)
+                    mon.isOuterRight := false
+            }
+        }
+    }
+
+    EdgeMonitors := monitors
+    EdgeMonitorsLastRefresh := A_TickCount
+}
+
+HandleDisplayChange(*) {
+    global EdgeSwitchDirection, EdgeSwitchAccumulated
+
+    EdgeSwitchDirection := 0
+    EdgeSwitchAccumulated := 0
+    RefreshEdgeMonitors()
+    ; Windows peut finaliser la topologie multi-écrans légèrement après WM_DISPLAYCHANGE.
+    SetTimer(RefreshEdgeMonitors, -250)
+}
+
+FindEdgeMonitor(x, y) {
+    global EdgeMonitors
+
+    for mon in EdgeMonitors {
+        if (x >= mon.left && x < mon.right && y >= mon.top && y < mon.bottom)
+            return mon
+    }
+    return 0
 }
 
 HandleRawInput(wParam, lParam, msg, hwnd) {
     global EdgeSwitchThreshold, EdgeSwitchAccumulated, EdgeSwitchDirection
-    global EdgeScreenLeft, EdgeScreenRight
+    global EdgeMonitorsLastRefresh, SetThreadDpiAwarenessContextProc
 
     headerSize := A_PtrSize = 8 ? 24 : 16
     dataSize := 0
@@ -207,14 +287,38 @@ HandleRawInput(wParam, lParam, msg, hwnd) {
             if !(mouseFlags & 1) {
                 deltaX := NumGet(rawInput, headerSize + 12, "Int")
                 if deltaX {
+                    prevDpiCtx := SetThreadDpiAwarenessContextProc
+                        ? DllCall(SetThreadDpiAwarenessContextProc, "Ptr", -4, "Ptr")
+                        : 0
                     point := Buffer(8, 0)
-                    if DllCall("GetCursorPos", "Ptr", point) {
+                    gotCursor := DllCall("GetCursorPos", "Ptr", point)
+                    if (prevDpiCtx)
+                        DllCall(SetThreadDpiAwarenessContextProc, "Ptr", prevDpiCtx, "Ptr")
+
+                    if gotCursor {
                         cursorX := NumGet(point, 0, "Int")
+                        cursorY := NumGet(point, 4, "Int")
+                        mon := FindEdgeMonitor(cursorX, cursorY)
+
+                        if !mon {
+                            RefreshEdgeMonitors()
+                            mon := FindEdgeMonitor(cursorX, cursorY)
+                        }
+
+                        if (mon && ((cursorX <= mon.left + 1 && deltaX < 0) || (cursorX >= mon.right - 2 && deltaX > 0))) {
+                            if (A_TickCount - EdgeMonitorsLastRefresh >= 500) {
+                                RefreshEdgeMonitors()
+                                mon := FindEdgeMonitor(cursorX, cursorY)
+                            }
+                        }
+
                         direction := 0
-                        if (cursorX <= EdgeScreenLeft + 1 && deltaX < 0)
-                            direction := -1
-                        else if (cursorX >= EdgeScreenRight - 1 && deltaX > 0)
-                            direction := 1
+                        if mon {
+                            if (mon.isOuterLeft && cursorX <= mon.left + 1 && deltaX < 0)
+                                direction := -1
+                            else if (mon.isOuterRight && cursorX >= mon.right - 2 && deltaX > 0)
+                                direction := 1
+                        }
 
                         if direction {
                             if (direction != EdgeSwitchDirection) {
@@ -242,6 +346,19 @@ HandleRawInput(wParam, lParam, msg, hwnd) {
 
 InitializeEdgeDesktopSwitch()
 
+; --- GESTION DYNAMIQUE DES RACCOURCIS ALT ---
+global ConfigPath := A_ScriptDir "\winmove.ini"
+global WmSetAlt := DllCall("RegisterWindowMessageW", "WStr", "WinMove_SetAltEnabled", "UInt")
+global AltHotkeysEnabled := Integer(IniRead(ConfigPath, "Hotkeys", "AltEnabled", 1)) != 0
+
+OnMessage(WmSetAlt, HandleSetAltHotkeys)
+
+HandleSetAltHotkeys(wParam, lParam, msg, hwnd) {
+    global AltHotkeysEnabled
+    AltHotkeysEnabled := (wParam != 0)
+    return 1
+}
+
 ; --- RACCOURCIS CAPS LOCK ---
 ; Cette règle laisse CapsLock s'activer normalement, mais annule le changement si on l'a utilisé avec une autre touche.
 ~*CapsLock::
@@ -265,6 +382,14 @@ InitializeEdgeDesktopSwitch()
 8:: JumpToDesktop(8)
 9:: JumpToDesktop(9)
 
+; Navigation relative
+=:: Send("^#{Right}")
+-:: Send("^#{Left}")
+; -:: JumpToDesktop(GetCurrentDesktop() + 1)
+; 0:: JumpToDesktop(GetCurrentDesktop() - 1)
+
+#HotIf GetKeyState("CapsLock", "P") && AltHotkeysEnabled
+
 ; Déplacer la fenêtre (Alt + 1-9)
 !1:: MoveToDesktop(1)
 !2:: MoveToDesktop(2)
@@ -275,12 +400,6 @@ InitializeEdgeDesktopSwitch()
 !7:: MoveToDesktop(7)
 !8:: MoveToDesktop(8)
 !9:: MoveToDesktop(9)
-
-; Navigation relative
-=:: Send("^#{Right}")
--:: Send("^#{Left}")
-; -:: JumpToDesktop(GetCurrentDesktop() + 1)
-; 0:: JumpToDesktop(GetCurrentDesktop() - 1)
 
 #HotIf ; --- FIN DES RACCOURCIS CAPS LOCK ---
 

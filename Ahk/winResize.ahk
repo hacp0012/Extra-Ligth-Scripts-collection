@@ -3,6 +3,25 @@
 #SingleInstance Force
 
 global resizeState := 0
+global configPath := A_ScriptDir "\winmove.ini"
+global wmSetAlt := DllCall("RegisterWindowMessageW", "WStr", "WinMove_SetAltEnabled", "UInt")
+global altEnabled := Integer(IniRead(configPath, "Hotkeys", "AltEnabled", 1)) != 0
+
+OnMessage(wmSetAlt, HandleSetAlt)
+ApplyAltState(altEnabled)
+
+HandleSetAlt(wParam, lParam, msg, hwnd) {
+    ApplyAltState(wParam != 0)
+    return 1
+}
+
+ApplyAltState(enabled) {
+    global altEnabled
+    altEnabled := enabled ? 1 : 0
+    if !altEnabled
+        SetTimer(ResizeWindow, 0)
+    Suspend(!altEnabled)
+}
 
 ~Alt & RButton::
 {
