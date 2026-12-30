@@ -10,7 +10,7 @@ global iconPath := A_ScriptDir "\assets\winmove.ico"
 global logoPath := A_ScriptDir "\assets\winmove.png"
 global wmSetAlt := DllCall("RegisterWindowMessageW", "WStr", "WinMove_SetAltEnabled", "UInt")
 global altHotkeysEnabled := Integer(IniRead(configPath, "Hotkeys", "AltEnabled", 1)) != 0
-global altMenuLabel := "Raccourcis Alt (fenêtres / bureaux)"
+global altMenuLabel := "Alt shortcuts (windows / desktops)"
 global appGui := 0
 global startupCheckbox := 0
 global altCheckbox := 0
@@ -21,25 +21,25 @@ OnExit(StopChildren)
 if FileExist(iconPath)
     TraySetIcon(iconPath)
 
-; Menu de la zone de notification : fenêtre de présentation en premier
+; System tray menu: overview window first
 A_TrayMenu.Delete()
-A_TrayMenu.Add("Ouvrir WinMove", ShowAppWindow)
+A_TrayMenu.Add("Open WinMove", ShowAppWindow)
 if FileExist(iconPath)
-    A_TrayMenu.SetIcon("Ouvrir WinMove", iconPath)
-A_TrayMenu.Default := "Ouvrir WinMove"
+    A_TrayMenu.SetIcon("Open WinMove", iconPath)
+A_TrayMenu.Default := "Open WinMove"
 A_TrayMenu.ClickCount := 1
 A_TrayMenu.Add()
 A_TrayMenu.Add(altMenuLabel, ToggleAltFromTray)
 A_TrayMenu.Add()
-A_TrayMenu.Add("Redémarrer", ReloadApp)
-A_TrayMenu.Add("Quitter", QuitApp)
+A_TrayMenu.Add("Restart", ReloadApp)
+A_TrayMenu.Add("Quit", QuitApp)
 
 SyncAltUi()
 
 for scriptName in ["winMove.ahk", "winResize.ahk", "control_keys.ahk"] {
     scriptPath := A_ScriptDir "\" scriptName
     if !FileExist(scriptPath)
-        throw Error("Script introuvable : " scriptPath)
+        throw Error("Script not found: " scriptPath)
 
     Run('"' A_AhkPath '" "' scriptPath '"', A_ScriptDir, "Hide", &childPid)
     childPids.Push(childPid)
@@ -83,73 +83,73 @@ CreateAppWindow() {
     appGui.Add("Text", "x110 y20 w140 h34 cF8FAFC Background0F172A", "WinMove")
 
     appGui.SetFont("s8.5 Bold", "Segoe UI")
-    appGui.Add("Text", "x242 y28 w76 h22 c86EFAC Background14532D +0x200 Center", "●  Actif")
-    altStatusBadge := appGui.Add("Text", "x326 y28 w112 h22 cFDE68A Background78350F +0x200 Center", "Alt désactivé")
+    appGui.Add("Text", "x242 y28 w76 h22 c86EFAC Background14532D +0x200 Center", "●  Active")
+    altStatusBadge := appGui.Add("Text", "x326 y28 w112 h22 cFDE68A Background78350F +0x200 Center", "Alt disabled")
 
     appGui.SetFont("s10 Norm", "Segoe UI")
     appGui.Add("Text", "x110 y56 w656 h22 cCBD5E1 Background0F172A",
-        "Pilotez vos fenêtres et vos bureaux virtuels Windows avec fluidité, au clavier comme à la souris.")
+        "Control your windows and virtual desktops effortlessly, with both keyboard and mouse.")
 
     appGui.SetFont("s8.5 Norm", "Segoe UI")
     appGui.Add("Text", "x110 y81 w656 h20 c94A3B8 Background0F172A",
-        "Déplacement libre   •   Redimensionnement rapide   •   Multi-écrans intelligent   •   Raccourcis CapsLock")
+        "Free window dragging   •   Quick resizing   •   Smart multi-monitor   •   CapsLock shortcuts")
 
-    ; Bandeau d'accentuation
+    ; Accent divider
     appGui.Add("Text", "x0 y" headerH " w" winW " h3 Background4F46E5 Disabled")
 
-    ; --- CORPS PRINCIPAL (SURFACE CLAIRE + CARTES) ---
+    ; --- MAIN BODY (LIGHT SURFACE + CARDS) ---
     appGui.Add("Text", "x0 y" bodyTop " w" winW " h" (footerTop - bodyTop) " BackgroundF1F5F9 Disabled")
 
-    ; Colonne gauche (x = 22, w = 368)
-    AddCard(appGui, 22, 137, 368, 158, "4F46E5", "Gestion des fenêtres",
-        "Déplacez ou redimensionnez sans viser la barre de titre.", [
-        ["Alt + Clic gauche", "Déplacer la fenêtre sous le curseur"],
-        ["Alt + Clic droit", "Redimensionner la fenêtre"],
-        ["Échap (en glissant)", "Annuler et replacer la fenêtre"]
+    ; Left column (x = 22, w = 368)
+    AddCard(appGui, 22, 137, 368, 158, "4F46E5", "Window Management",
+        "Move or resize without aiming for the title bar.", [
+        ["Alt + Left Click", "Move window under cursor"],
+        ["Alt + Right Click", "Resize the window"],
+        ["Esc (while dragging)", "Cancel and restore window"]
     ])
 
-    AddCard(appGui, 22, 311, 368, 180, "7C3AED", "Navigation & édition (CapsLock)",
-        "Gardez les mains au centre du clavier.", [
-        ["CapsLock + H / N / J / K", "Flèches ↑ / ↓ / ← / →"],
-        ["CapsLock + U / I", "Entrée / Retour arrière"],
-        ["CapsLock + W / Q", "Onglet suivant / Fermer l'onglet"],
-        ["CapsLock + S", "Enregistrer (Ctrl + S)"]
+    AddCard(appGui, 22, 311, 368, 180, "7C3AED", "Navigation & Editing (CapsLock)",
+        "Keep your hands centered on the keyboard.", [
+        ["CapsLock + H / N / J / K", "Arrow keys ↑ / ↓ / ← / →"],
+        ["CapsLock + U / I", "Enter / Backspace"],
+        ["CapsLock + W / Q", "Next tab / Close tab"],
+        ["CapsLock + S", "Save (Ctrl + S)"]
     ])
 
-    ; Colonne droite (x = 406, w = 368)
-    AddCard(appGui, 406, 137, 368, 232, "0284C7", "Bureaux virtuels",
-        "Naviguez instantanément entre vos espaces de travail.", [
-        ["CapsLock + 1 à 9", "Aller au bureau correspondant"],
-        ["CapsLock + Alt + 1 à 9", "Envoyer la fenêtre active"],
-        ["CapsLock + = / -", "Bureau suivant / précédent"],
-        ["Bord gauche / droit", "Pousser la souris (bords extérieurs)"],
-        ["CapsLock + Clic droit", "Menu bureaux (barre de titre)"]
+    ; Right column (x = 406, w = 368)
+    AddCard(appGui, 406, 137, 368, 232, "0284C7", "Virtual Desktops",
+        "Switch instantly between your workspaces.", [
+        ["CapsLock + 1–9", "Switch to that desktop"],
+        ["CapsLock + Alt + 1–9", "Move active window"],
+        ["CapsLock + = / -", "Next / previous desktop"],
+        ["Left / right edge", "Push mouse (outer edges)"],
+        ["CapsLock + Right Click", "Desktops menu (title bar)"]
     ])
 
-    AddInfoCard(appGui, 406, 385, 368, 106, "0D9488", "Fonctionnement discret",
-        "WinMove reste actif dans la zone de notification. Fermer cette fenêtre la masque sans interrompre vos raccourcis. Le changement de bureau à la souris s'adapte automatiquement à vos écrans.")
+    AddInfoCard(appGui, 406, 385, 368, 106, "0D9488", "Background Operation",
+        "WinMove stays active in the system tray. Closing this window hides it without interrupting your shortcuts. Edge-based desktop switching automatically adapts to your monitor layout.")
 
-    ; --- PIED DE PAGE ---
+    ; --- FOOTER ---
     appGui.Add("Text", "x0 y" footerTop " w" winW " h1 BackgroundCBD5E1 Disabled")
     appGui.Add("Text", "x0 y" (footerTop + 1) " w" winW " h" (footerH - 1) " BackgroundFFFFFF Disabled")
 
     appGui.SetFont("s9.5 Norm", "Segoe UI")
     altCheckbox := appGui.Add("Checkbox", "x24 y" (footerTop + 12) " w450 h22 c1E293B BackgroundFFFFFF",
-        "Activer les raccourcis basés sur Alt (Alt + clic, Alt + 1 à 9)")
+        "Enable Alt-based shortcuts (Alt + click, Alt + 1–9)")
     altCheckbox.OnEvent("Click", ToggleAltFromWindow)
 
     startupCheckbox := appGui.Add("Checkbox", "x24 y" (footerTop + 37) " w450 h22 c1E293B BackgroundFFFFFF",
-        "Lancer automatiquement au démarrage de Windows")
+        "Launch automatically at Windows startup")
     startupCheckbox.OnEvent("Click", ToggleStartup)
 
     appGui.SetFont("s9 Norm", "Segoe UI")
-    reloadBtn := appGui.Add("Button", "x492 y" (footerTop + 19) " w94 h30", "Redémarrer")
+    reloadBtn := appGui.Add("Button", "x492 y" (footerTop + 19) " w94 h30", "Restart")
     reloadBtn.OnEvent("Click", ReloadApp)
 
-    hideBtn := appGui.Add("Button", "x594 y" (footerTop + 19) " w86 h30", "Masquer")
+    hideBtn := appGui.Add("Button", "x594 y" (footerTop + 19) " w86 h30", "Hide")
     hideBtn.OnEvent("Click", (*) => HideAppWindow(appGui))
 
-    quitBtn := appGui.Add("Button", "x688 y" (footerTop + 19) " w84 h30", "Quitter")
+    quitBtn := appGui.Add("Button", "x688 y" (footerTop + 19) " w84 h30", "Quit")
     quitBtn.OnEvent("Click", QuitApp)
 
     appGui.OnEvent("Close", HideAppWindow)
@@ -248,7 +248,7 @@ SetAltHotkeysEnabled(enabled, showTooltip := false) {
     SyncAltUi()
 
     if showTooltip {
-        ToolTip(altHotkeysEnabled ? "WinMove : raccourcis Alt activés" : "WinMove : raccourcis Alt désactivés")
+        ToolTip(altHotkeysEnabled ? "WinMove: Alt shortcuts enabled" : "WinMove: Alt shortcuts disabled")
         SetTimer(() => ToolTip(), -1200)
     }
 }
@@ -273,8 +273,8 @@ SyncAltUi() {
         A_TrayMenu.Uncheck(altMenuLabel)
 
     A_IconTip := altHotkeysEnabled
-        ? "WinMove — Fenêtres & Bureaux virtuels"
-        : "WinMove — Raccourcis Alt désactivés"
+        ? "WinMove — Windows & Virtual Desktops"
+        : "WinMove — Alt shortcuts disabled"
 
     if IsObject(altCheckbox)
         altCheckbox.Value := altHotkeysEnabled ? 1 : 0
@@ -293,7 +293,7 @@ ToggleStartup(control, *) {
                     startupShortcut,
                     A_ScriptDir,
                     '"' A_ScriptFullPath '"',
-                    "WinMove — Fenêtres & Bureaux virtuels",
+                    "WinMove — Windows & Virtual Desktops",
                     FileExist(iconPath) ? iconPath : ""
                 )
             }
@@ -301,7 +301,7 @@ ToggleStartup(control, *) {
             FileDelete(startupShortcut)
         }
     } catch as err {
-        MsgBox("Impossible de modifier le lancement au démarrage :`n" err.Message, "WinMove", "Iconx")
+        MsgBox("Unable to update Windows startup setting:`n" err.Message, "WinMove", "Iconx")
     }
 
     startupCheckbox.Value := FileExist(startupShortcut) ? 1 : 0

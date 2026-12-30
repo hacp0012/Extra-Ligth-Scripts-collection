@@ -67,7 +67,7 @@ CapsLock & i:: Send("{BackSpace}")
 global hVirtualDesktopAccessor := DllCall("LoadLibrary", "Str", A_ScriptDir "\VirtualDesktopAccessor.dll", "Ptr")
 
 if !hVirtualDesktopAccessor {
-    MsgBox("VirtualDesktopAccessor.dll non trouvée dans :`n" A_ScriptDir, "Erreur DLL", 48)
+    MsgBox("VirtualDesktopAccessor.dll not found in:`n" A_ScriptDir, "DLL Error", 48)
 }
 
 ; Récupération des adresses (On teste deux noms possibles pour le saut)
@@ -92,7 +92,7 @@ JumpToDesktop(target) {
     current := GetCurrentDesktop()
 
     if (target == current) {
-        ToolTip("Déjà sur le Bureau " target)
+        ToolTip("Already on Desktop " target)
         SetTimer () => ToolTip(), -800
         return
     }
@@ -104,7 +104,7 @@ JumpToDesktop(target) {
 
         ; Si ça a marché, on s'arrête
         if (GetCurrentDesktop() == target) {
-            ToolTip("Bureau " target)
+            ToolTip("Desktop " target)
             SetTimer () => ToolTip(), -1000
             return
         }
@@ -123,7 +123,7 @@ JumpToDesktop(target) {
         Sleep(60)
     }
 
-    ToolTip("Bureau " target " (Secours)")
+    ToolTip("Desktop " target " (Fallback)")
     SetTimer () => ToolTip(), -1000
 }
 
@@ -139,7 +139,7 @@ MoveToDesktop(target) {
         return
 
     DllCall(MoveProc, "Ptr", hwnd, "Int", target - 1)
-    ToolTip("Fenêtre envoyée au Bureau " target)
+    ToolTip("Window sent to Desktop " target)
     SetTimer () => ToolTip(), -1000
 }
 
@@ -197,7 +197,7 @@ InitializeEdgeDesktopSwitch() {
     NumPut("Ptr", EdgeInputGui.Hwnd, rawDevice, 8)
 
     if !DllCall("RegisterRawInputDevices", "Ptr", rawDevice, "UInt", 1, "UInt", rawDevice.Size, "Int") {
-        MsgBox("Impossible d'activer la capture Raw Input pour le changement de bureau.", "Erreur Raw Input", 48)
+        MsgBox("Unable to enable Raw Input capture for edge desktop switching.", "Raw Input Error", 48)
         return
     }
 
@@ -440,7 +440,7 @@ CapsLock & RButton::
 
         DestMenu := Menu()
         loop deskCount {
-            DestMenu.Add("Bureau " A_Index, MenuMoveToDesktop.Bind(hWnd, A_Index))
+            DestMenu.Add("Desktop " A_Index, MenuMoveToDesktop.Bind(hWnd, A_Index))
         }
         DestMenu.Show()
     } else {
@@ -453,6 +453,6 @@ MenuMoveToDesktop(hWnd, target, itemName, itemPos, MyMenu) {
     if !MoveProc
         return
     DllCall(MoveProc, "Ptr", hWnd, "Int", target - 1)
-    ToolTip("Fenêtre envoyée au Bureau " target)
+    ToolTip("Window sent to Desktop " target)
     SetTimer(() => ToolTip(), -1000)
 }
